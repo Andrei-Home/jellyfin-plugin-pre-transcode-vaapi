@@ -1,7 +1,7 @@
 # Jellyfin Pre-Transcode
 
-[![Release](https://img.shields.io/github/v/release/mugurc/jellyfin-plugin-pre-transcode?style=flat-square&color=00A4DC&label=release)](https://github.com/mugurc/jellyfin-plugin-pre-transcode/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/mugurc/jellyfin-plugin-pre-transcode/total?style=flat-square&color=00A4DC&label=downloads)](https://github.com/mugurc/jellyfin-plugin-pre-transcode/releases)
+[![Release](https://img.shields.io/github/v/release/Andrei-Home/jellyfin-plugin-pre-transcode-vaapi?style=flat-square&color=00A4DC&label=release)](https://github.com/Andrei-Home/jellyfin-plugin-pre-transcode-vaapi/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Andrei-Home/jellyfin-plugin-pre-transcode-vaapi/total?style=flat-square&color=00A4DC&label=downloads)](https://github.com/Andrei-Home/jellyfin-plugin-pre-transcode-vaapi/releases)
 [![Jellyfin](https://img.shields.io/badge/Jellyfin-12.x-00A4DC?style=flat-square&logo=jellyfin&logoColor=white)](https://jellyfin.org)
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com)
 [![License](https://img.shields.io/badge/license-GPLv3-blue?style=flat-square)](LICENSE)
@@ -21,13 +21,14 @@ In Jellyfin: **Dashboard → Plugins → Repositories → +**, add this URL, the
 **Pre-Transcode** from the catalogue and restart:
 
 ```
-https://raw.githubusercontent.com/mugurc/jellyfin-plugin-pre-transcode/main/manifest.json
+https://raw.githubusercontent.com/Andrei-Home/jellyfin-plugin-pre-transcode-vaapi/main/manifest.json
 ```
 
-> **Read this first.** The plugin is young — feature-complete and validated end-to-end against
-> real ffmpeg on Jellyfin 10.11, but young. Test on a copy of your media, and start with the
-> default **Separate directory** output policy, which never touches your originals. The
-> **Replace in place** policy deletes the source after the new file is verified.
+The repository offers **1.0.0.3** for Jellyfin 12.x and retains **0.10.2.0** for Jellyfin 10.11.
+
+> **Read this first.** Test on a copy of your media, and start with the default **Separate
+> directory** output policy, which never touches your originals. The **Replace in place** policy
+> deletes the source after the new file is verified.
 
 ## Why?
 
@@ -126,8 +127,8 @@ no extra containers, library-aware rules, and everything configured from the Jel
 ## Requirements
 
 - Jellyfin **12.x** (this build targets `net10.0` / `targetAbi 12.0.0.0`). Built against the 12.0
-  packages, so it installs on 12.0 as well as 12.1. **Still on 10.11?** Use the 0.10.x line, which
-  stays in the manifest and remains installable — a 12.x build cannot load on 10.11 and vice versa.
+  packages, so it installs on 12.0 and later 12.x releases. **Still on 10.11?** The manifest keeps
+  0.10.2.0, the latest 10.11-compatible build — a 12.x build cannot load on 10.11 and vice versa.
 - An `ffmpeg`/`ffprobe` binary available to the server. The official and linuxserver.io images
   bundle `jellyfin-ffmpeg`; the plugin uses the encoder path Jellyfin is configured with (and
   derives `ffprobe` from it when the server doesn't report one).
@@ -141,22 +142,31 @@ also lets Jellyfin show the plugin's details and offer updates.
 
 ### Option B — manual
 
-Build (see below) and copy the DLL into a subfolder of your Jellyfin **plugins** directory. Name the
-folder `Pre-Transcode_<version>`, matching the version you built — the examples below use `1.0.0.2`:
+Download and extract the package for your Jellyfin version:
 
-- **Windows** (native): `C:\ProgramData\Jellyfin\Server\plugins\Pre-Transcode_1.0.0.2\`
-- **linuxserver.io Docker**: `/config/data/plugins/Pre-Transcode_1.0.0.2/` inside the container.
-  Path-agnostic install (works under Runtipi etc.):
+- [Jellyfin 12.x — pre-transcode-1.0.0.3.zip](https://github.com/Andrei-Home/jellyfin-plugin-pre-transcode-vaapi/releases/download/v1.0.0.3/pre-transcode-1.0.0.3.zip)
+- [Jellyfin 10.11 — pre-transcode-0.10.2.0.zip](https://github.com/mugurc/jellyfin-plugin-pre-transcode/releases/download/v0.10.2.0/pre-transcode-0.10.2.0.zip)
+
+Extract the DLL and `meta.json` into a version-named subfolder of Jellyfin's **plugins** directory,
+using the version that matches the package:
+
+- **Windows 12.x**: `C:\ProgramData\Jellyfin\Server\plugins\Pre-Transcode_1.0.0.3\`
+- **Windows 10.11**: `C:\ProgramData\Jellyfin\Server\plugins\Pre-Transcode_0.10.2.0\`
+- **linuxserver.io Docker**: `/config/data/plugins/Pre-Transcode_<version>/` inside the container.
+
+For Docker, download the Jellyfin 12 package and run this from the directory containing the zip:
 
   ```bash
   CID=jellyfin       # your container name (docker ps)
-  VER=1.0.0.2        # the version you built
+  VER=1.0.0.3
+  mkdir -p "Pre-Transcode_$VER"
+  unzip "pre-transcode-$VER.zip" -d "Pre-Transcode_$VER"
   docker exec "$CID" mkdir -p "/config/data/plugins/Pre-Transcode_$VER"
-  docker cp Jellyfin.Plugin.PreTranscode-vaapi.dll "$CID":"/config/data/plugins/Pre-Transcode_$VER/"
+  docker cp "Pre-Transcode_$VER/." "$CID":"/config/data/plugins/Pre-Transcode_$VER/"
   docker restart "$CID"
   ```
 
-Then open **Dashboard → Plugins → Pre-Transcode**.
+Restart Jellyfin, then open **Dashboard → Plugins → Pre-Transcode**.
 
 ## Configuration
 
@@ -287,18 +297,18 @@ dotnet test   --configuration Release   # unit + integration tests
 The plugin DLL is produced at
 `Jellyfin.Plugin.PreTranscode-vaapi/bin/Release/net10.0/Jellyfin.Plugin.PreTranscode-vaapi.dll`.
 
-To produce an installable, checksummed zip (and the catalog manifest entry), run:
+To produce an installable, checksummed ZIP package, run:
 
 On Windows (PowerShell):
 
 ```powershell
-./build-plugin.ps1 -Version 1.0.0.2
+./build-plugin.ps1 -Version 1.0.0.3
 ```
 
 On Linux or macOS:
 
 ```bash
-./build-release.sh 1.0.0.2
+./build-release.sh 1.0.0.3
 ```
 
 Both produce the package under `artifacts/`, create the matching `meta.json`, print the MD5 checksum,
@@ -336,7 +346,7 @@ Each links to an issue — that is where the thinking happens, and where a comme
 Issues labelled [good first issue](https://github.com/mugurc/jellyfin-plugin-pre-transcode/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
 are the ones that need no Jellyfin server to work on.
 
-Version history is in the [releases](https://github.com/mugurc/jellyfin-plugin-pre-transcode/releases),
+Version history is in the [releases](https://github.com/Andrei-Home/jellyfin-plugin-pre-transcode-vaapi/releases),
 each with its own notes; what the plugin does **today** is the [Features](#features) list above.
 
 ## Contributing
