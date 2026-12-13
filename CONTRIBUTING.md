@@ -187,7 +187,7 @@ say what reproduced it before and what happens now.
 
 ## Releases are maintainer-only
 
-**Do not touch these in a PR:** `manifest.json`, `build.yaml`, `build-plugin.ps1`, the version
+**Do not touch these in a PR:** `manifest.json`, `build.yaml`, `build-plugin.ps1`, `build-release.sh`, the version
 strings in the README, or `Directory.Build.props`. Packaging, checksums, tags and the catalogue
 manifest are done in one `chore: release vX.Y.Z.0` commit by the maintainer. A PR that bumps the
 version will be asked to drop those files.

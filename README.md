@@ -58,6 +58,11 @@ to live-transcode that file again.
   (`-hwaccels`). Off by default: the list says what the binary was *built* with, not that this machine has
   the device. Frames are copied back to system memory after decoding, so this composes with resolution
   caps and tone-mapping rather than excluding them.
+- **VAAPI hardware acceleration support.** When using VAAPI encoders (such as `hevc_vaapi` or `h264_vaapi`),
+  the plugin automatically attaches `-vaapi_device` (configured in General settings, defaulting to
+  `/dev/dri/renderD128`) and inserts the required hardware upload filter pipeline (`format=nv12,hwupload` or
+  `format=p010le,hwupload` to preserve 10-bit depth), letting VAAPI encodes work out of the box without
+  manual filter flags.
 - **A rules engine** that decides *when* a file should be queued: combinable conditions
   (video codec, resolution, bitrate, HDR/Dolby Vision, audio codec/channels, container, …) with
   AND/OR inside a rule and OR across rules.
@@ -137,10 +142,10 @@ also lets Jellyfin show the plugin's details and offer updates.
 ### Option B — manual
 
 Build (see below) and copy the DLL into a subfolder of your Jellyfin **plugins** directory. Name the
-folder `Pre-Transcode_<version>`, matching the version you built — the examples below use `0.11.1.0`:
+folder `Pre-Transcode_<version>`, matching the version you built — the examples below use `1.0.0.2`:
 
-- **Windows** (native): `C:\ProgramData\Jellyfin\Server\plugins\Pre-Transcode_0.11.1.0\`
-- **linuxserver.io Docker**: `/config/data/plugins/Pre-Transcode_0.11.1.0/` inside the container.
+- **Windows** (native): `C:\ProgramData\Jellyfin\Server\plugins\Pre-Transcode_1.0.0.2\`
+- **linuxserver.io Docker**: `/config/data/plugins/Pre-Transcode_1.0.0.2/` inside the container.
   Path-agnostic install (works under Runtipi etc.):
 
   ```bash
@@ -158,11 +163,16 @@ Then open **Dashboard → Plugins → Pre-Transcode**.
 All settings live on the plugin's page (**Dashboard → Plugins → Pre-Transcode**):
 
 - **General** — master enable switch, "queue new items automatically after a scan", max concurrent
-  jobs (default 1), **hardware decoding** (off by default; see below), the file-stability window (seconds
+  jobs (default 1), **hardware decoding** (off by default; see below), **VAAPI device path** (device
+  node used by VAAPI encoders, defaults to `/dev/dri/renderD128`), the file-stability window (seconds
   a file must be untouched before it is eligible, to avoid grabbing active downloads), how many finished
   jobs to keep (0 = all), and **"Explain every decision in the log"** (see *Why isn't my rule firing?*
-  below). Pausing the queue is remembered across restarts. VAAPI encoders such as `hevc_vaapi` use the
-  configurable **VAAPI device path**, which defaults to `/dev/dri/renderD128`.
+  below). Pausing the queue is remembered across restarts.
+
+  **VAAPI device path** is used whenever an encoding profile selects a VAAPI video encoder (such as
+  `hevc_vaapi` or `h264_vaapi`). It points ffmpeg to your GPU render node (`-vaapi_device <path>`,
+  default `/dev/dri/renderD128`). For containerized setups (e.g. Docker), ensure this device node is passed
+  through to the container (e.g. `--device /dev/dri/renderD128:/dev/dri/renderD128`).
 
   **Hardware decoding** is a server-wide setting, not a per-profile one: it describes the machine, so the
   same GPU decodes the source whichever profile encodes it. Try one job before leaving it on — a method
@@ -257,7 +267,7 @@ Two traps worth knowing about, both of which this log makes visible:
 
 ## Building
 
-Requires the **.NET 9 SDK**.
+Requires the **.NET 10 SDK**.
 
 ```bash
 dotnet build --configuration Release
@@ -269,12 +279,20 @@ The plugin DLL is produced at
 
 To produce an installable, checksummed zip (and the catalog manifest entry), run:
 
+On Windows (PowerShell):
+
 ```powershell
 ./build-plugin.ps1 -Version 1.0.0.2
 ```
 
-On Linux or macOS, use `build-release.sh` with the four-part release version as its argument. It creates
-the same package and refuses to overwrite an existing archive.
+On Linux or macOS:
+
+```bash
+./build-release.sh 1.0.0.2
+```
+
+Both produce the package under `artifacts/`, create the matching `meta.json`, print the MD5 checksum,
+and refuse to overwrite an existing archive.
 
 ## What's next
 
