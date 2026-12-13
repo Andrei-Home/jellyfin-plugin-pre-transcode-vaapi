@@ -14,6 +14,8 @@ namespace Jellyfin.Plugin.PreTranscode.Encoding;
 /// </summary>
 internal static class FfmpegCommandBuilder
 {
+    private const string DefaultVaapiDevice = "/dev/dri/renderD128";
+
     // Codecs whose 10-bit profile is broadly supported by client hardware decoders, so keeping a 10-bit
     // source at 10 bits does not cost playability. H.264 is deliberately absent: its High10 profile is
     // not hardware-decodable on most clients, and playing everywhere is the entire point of
@@ -32,13 +34,15 @@ internal static class FfmpegCommandBuilder
         string inputPath,
         string outputPath,
         IReadOnlyList<string>? encoderPixelFormats = null,
-        string? hardwareDecoder = null)
+        string? hardwareDecoder = null,
+        string? vaapiDevice = null)
     {
         var args = new List<string> { "-y", "-hide_banner" };
 
         // -hwaccel is an INPUT option: it must precede the -i it applies to, which is why it is emitted
         // here rather than alongside the video settings it otherwise belongs with.
         AddHardwareDecoder(args, profile, hardwareDecoder);
+        AddVaapiDevice(args, profile, vaapiDevice);
 
         // Restrict the input to local-file protocols. The source is always a verified local library file,
         // so this changes nothing for legitimate input, but it makes the "never fetch a remote URL / read
@@ -154,8 +158,9 @@ internal static class FfmpegCommandBuilder
             }
 
             // Emitted before ExtraVideoArgs so an admin can still override it outright.
+            var vaapiEncoder = IsVaapiEncoder(profile.VideoEncoder);
             var pixelFormat = ChoosePixelFormat(profile, source, encoderPixelFormats);
-            if (pixelFormat is not null)
+            if (!vaapiEncoder && pixelFormat is not null)
             {
                 args.Add("-pix_fmt");
                 args.Add(pixelFormat);
@@ -169,6 +174,11 @@ internal static class FfmpegCommandBuilder
             if (even is not null)
             {
                 filters.Add(even);
+            }
+
+            if (vaapiEncoder)
+            {
+                filters.Add("format=" + VaapiInputPixelFormat(profile, source) + ",hwupload");
             }
         }
 
@@ -263,12 +273,7 @@ internal static class FfmpegCommandBuilder
             return "yuv420p";
         }
 
-        var keep = profile.PixelFormatMode == PixelFormatMode.KeepSourceBitDepth
-            // Auto keeps the depth for codecs whose 10-bit profile clients can actually decode, and
-            // always for an HDR source that is NOT being tone-mapped: forcing that to 8 bits while its
-            // HDR transfer tags survive is the one outcome that is never correct (banding).
-            || (profile.PixelFormatMode == PixelFormatMode.Auto
-                && (source.IsHdr || TenBitFriendlyCodecs.Contains(profile.VideoCodec, StringComparer.OrdinalIgnoreCase)));
+        var keep = PreservesBitDepthByMode(profile, source);
 
         if (!keep || encoderPixelFormats is null || encoderPixelFormats.Count == 0)
         {
@@ -286,6 +291,26 @@ internal static class FfmpegCommandBuilder
         // The encoder advertises formats but no 10-bit one (h264_qsv, for instance, offers only nv12).
         // Falling back to 8-bit keeps the encode working instead of failing on an unsupported format.
         return "yuv420p";
+    }
+
+    private static bool PreservesBitDepthByMode(EncodingProfile profile, MediaProbeInfo source)
+    {
+        // Auto keeps 10-bit for client-compatible target codecs and for untone-mapped HDR.
+        return profile.PixelFormatMode == PixelFormatMode.KeepSourceBitDepth
+            || (profile.PixelFormatMode == PixelFormatMode.Auto
+                && (source.IsHdr || TenBitFriendlyCodecs.Contains(profile.VideoCodec, StringComparer.OrdinalIgnoreCase)));
+    }
+
+    private static string VaapiInputPixelFormat(EncodingProfile profile, MediaProbeInfo source)
+    {
+        if ((profile.TonemapHdr && source.IsHdr)
+            || profile.PixelFormatMode == PixelFormatMode.ForceYuv420p
+            || source.BitDepth <= 8)
+        {
+            return "nv12";
+        }
+
+        return PreservesBitDepthByMode(profile, source) ? "p010le" : "nv12";
     }
 
     /// <summary>
@@ -430,6 +455,17 @@ internal static class FfmpegCommandBuilder
 
         args.Add("-hwaccel");
         args.Add(method);
+    }
+
+    private static void AddVaapiDevice(List<string> args, EncodingProfile profile, string? vaapiDevice)
+    {
+        if (IsCopy(profile.VideoCodec) || !IsVaapiEncoder(profile.VideoEncoder))
+        {
+            return;
+        }
+
+        args.Add("-vaapi_device");
+        args.Add(string.IsNullOrWhiteSpace(vaapiDevice) ? DefaultVaapiDevice : vaapiDevice.Trim());
     }
 
     // A "copy" audio profile, honoured as far as the output container allows. Copy still means copy for
@@ -871,6 +907,11 @@ internal static class FfmpegCommandBuilder
     private static bool Has(string value, string token)
     {
         return value.Contains(token, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsVaapiEncoder(string encoder)
+    {
+        return Has(encoder, "_vaapi");
     }
 
     private static void AddRaw(List<string> args, string raw)

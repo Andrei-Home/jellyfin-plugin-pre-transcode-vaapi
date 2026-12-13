@@ -3,7 +3,7 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jellyfin.Plugin.PreTranscode", "Jellyfin.Plugin.PreTranscode\Jellyfin.Plugin.PreTranscode.csproj", "{4AA50086-BE95-408E-AA3A-E35D095C9244}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jellyfin.Plugin.PreTranscode-vaapi", "Jellyfin.Plugin.PreTranscode-vaapi\Jellyfin.Plugin.PreTranscode-vaapi.csproj", "{4AA50086-BE95-408E-AA3A-E35D095C9244}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jellyfin.Plugin.PreTranscode.Tests", "Jellyfin.Plugin.PreTranscode.Tests\Jellyfin.Plugin.PreTranscode.Tests.csproj", "{55283A9A-4C79-4AED-A47B-63B48595058D}"
 EndProject

@@ -59,7 +59,7 @@ dotnet test  --configuration Release      # unit + integration tests
 ```
 
 The plugin DLL lands at
-`Jellyfin.Plugin.PreTranscode/bin/Release/net10.0/Jellyfin.Plugin.PreTranscode.dll`.
+`Jellyfin.Plugin.PreTranscode-vaapi/bin/Release/net10.0/Jellyfin.Plugin.PreTranscode-vaapi.dll`.
 
 CI (`.github/workflows/build.yaml`) runs exactly those two commands on every push and pull request,
 so a PR that does not build or test cleanly locally will not pass there either.

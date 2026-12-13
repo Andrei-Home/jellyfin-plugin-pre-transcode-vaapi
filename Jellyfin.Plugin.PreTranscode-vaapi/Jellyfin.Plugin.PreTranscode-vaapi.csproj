@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Jellyfin.Plugin.PreTranscode</RootNamespace>
-    <AssemblyName>Jellyfin.Plugin.PreTranscode</AssemblyName>
+    <AssemblyName>Jellyfin.Plugin.PreTranscode-vaapi</AssemblyName>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Nullable>enable</Nullable>

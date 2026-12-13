@@ -245,7 +245,8 @@ internal sealed class TranscodeExecutor
                 job.SourcePath,
                 tempFile,
                 encoderPixelFormats,
-                config.HardwareDecoder);
+                config.HardwareDecoder,
+                config.VaapiDevice);
             _logger.LogInformation("Transcoding {Path} -> {Command}", job.SourcePath, FfmpegCommandBuilder.ToCommandLine(arguments));
 
             SetDetail(job, "transcoding");

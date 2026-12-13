@@ -90,6 +90,79 @@ public class RealFfmpegIntegrationTests
         }
     }
 
+    [Fact]
+    public async Task HevcVaapi_EncodesUploadedFramesOnTheConfiguredDevice()
+    {
+        var ffmpeg = FfmpegTestBinaries.Find("ffmpeg");
+        var ffprobe = FfmpegTestBinaries.Find("ffprobe");
+        const string vaapiDevice = "/dev/dri/renderD128";
+        if (ffmpeg is null || ffprobe is null || !File.Exists(vaapiDevice))
+        {
+            return;
+        }
+
+        var encoders = await ProcessRunner.RunAsync(ffmpeg, "-hide_banner -encoders", 30000, CancellationToken.None);
+        if (!encoders.Contains("hevc_vaapi", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var work = Path.Combine(Path.GetTempPath(), "pretranscode-vaapi-" + Path.GetRandomFileName());
+        Directory.CreateDirectory(work);
+        var source = Path.Combine(work, "source.mkv");
+        var output = Path.Combine(work, "output.mkv");
+
+        try
+        {
+            await ProcessRunner.RunAsync(
+                ffmpeg,
+                new[]
+                {
+                    "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=24:duration=2",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", source
+                },
+                60000,
+                CancellationToken.None);
+
+            var encoder = new Mock<IMediaEncoder>();
+            encoder.SetupGet(x => x.EncoderPath).Returns(ffmpeg);
+            encoder.SetupGet(x => x.ProbePath).Returns(ffprobe);
+            var prober = new MediaProber(encoder.Object, NullLogger<MediaProber>.Instance);
+            var info = await prober.ProbeAsync(source, CancellationToken.None);
+            Assert.NotNull(info);
+
+            var profile = new EncodingProfile
+            {
+                VideoCodec = "hevc",
+                VideoEncoder = "hevc_vaapi",
+                VideoQualityMode = QualityMode.Crf,
+                Crf = 24,
+                AudioCodec = "copy",
+                Container = "matroska"
+            };
+            var arguments = FfmpegCommandBuilder.BuildArguments(
+                profile, info!, Array.Empty<ResolutionPreset>(), source, output, new[] { "vaapi" }, null, vaapiDevice);
+            var (exitCode, stdErr) = await FfmpegExecutor.RunAsync(
+                ffmpeg, arguments, info!.DurationSeconds, null, CancellationToken.None);
+
+            Assert.True(exitCode == 0, "VAAPI encode failed: " + stdErr);
+            var outputInfo = await prober.ProbeAsync(output, CancellationToken.None);
+            Assert.NotNull(outputInfo);
+            Assert.Equal("hevc", outputInfo!.VideoCodec);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(work, recursive: true);
+            }
+            catch (IOException)
+            {
+                // best effort
+            }
+        }
+    }
+
     /// <summary>
     /// The audio/container negotiation, against the real muxer that made it necessary. An mkv source's
     /// TrueHD track has no mp4 sample-entry tag, so the naive "copy audio into mp4" this plugin used to

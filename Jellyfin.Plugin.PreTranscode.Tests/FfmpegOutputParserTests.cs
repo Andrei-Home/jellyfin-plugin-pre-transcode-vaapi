@@ -20,7 +20,7 @@ public class FfmpegOutputParserTests
          -------
          DEV.L. av1                  Alliance for Open Media AV1 (decoders: libdav1d av1 av1_cuvid av1_qsv) (encoders: libsvtav1 av1_nvenc av1_qsv av1_amf)
          DEV.LS h264                 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 (decoders: h264 h264_qsv h264_cuvid) (encoders: libx264 libx264rgb h264_amf h264_mf h264_nvenc h264_qsv)
-         DEV.L. hevc                 H.265 / HEVC (High Efficiency Video Coding) (decoders: hevc hevc_qsv hevc_cuvid) (encoders: libx265 hevc_amf hevc_d3d12va hevc_mf hevc_nvenc hevc_qsv)
+         DEV.L. hevc                 H.265 / HEVC (High Efficiency Video Coding) (decoders: hevc hevc_qsv hevc_cuvid) (encoders: libx265 hevc_amf hevc_d3d12va hevc_mf hevc_nvenc hevc_qsv hevc_vaapi)
          D.V.L. mpeg4                MPEG-4 part 2 (decoders: mpeg4 mpeg4_cuvid)
          DEA.L. aac                  AAC (Advanced Audio Coding) (decoders: aac aac_fixed libfdk_aac) (encoders: aac libfdk_aac aac_mf)
          D.A.L. aac_latm             AAC LATM (Advanced Audio Coding LATM syntax)
@@ -136,6 +136,8 @@ public class FfmpegOutputParserTests
 
         Assert.False(h264.Encoders.Single(e => e.Name == "libx264").IsHardware);
         Assert.True(h264.Encoders.Single(e => e.Name == "h264_nvenc").IsHardware);
+        var hevc = codecs.Single(c => c.Name == "hevc");
+        Assert.True(hevc.Encoders.Single(e => e.Name == "hevc_vaapi").IsHardware);
     }
 
     [Fact]

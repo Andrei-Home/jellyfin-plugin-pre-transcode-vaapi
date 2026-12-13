@@ -29,6 +29,7 @@ public sealed class PluginConfigurationPersistenceTests : IDisposable
         var config = (PluginConfiguration)_host.Serializer.DeserializeFromStream(typeof(PluginConfiguration), buffer)!;
 
         config.HardwareDecoder = "videotoolbox";
+        config.VaapiDevice = "/dev/dri/renderD129";
         config.Profiles.Add(new EncodingProfile { Id = "p2", Name = "Phones", Container = "matroska", OutputDirectory = "/srv/out" });
         config.ResolutionPresets.Add(new ResolutionPreset { Id = "540p", Name = "540p", Width = 960, Height = 540 });
         config.GlobalRules[0].Enabled = true;
@@ -44,6 +45,7 @@ public sealed class PluginConfigurationPersistenceTests : IDisposable
         Assert.Equal(5, loaded.ResolutionPresets.Count);
         Assert.True(Assert.Single(loaded.GlobalRules).Enabled);
         Assert.Equal("p2", Assert.Single(loaded.LibraryOverrides).ProfileId);
+        Assert.Equal("/dev/dri/renderD129", loaded.VaapiDevice);
     }
 
     [Fact]
@@ -57,6 +59,7 @@ public sealed class PluginConfigurationPersistenceTests : IDisposable
         incoming.GlobalRules[0].Conditions[0].Value = "h264\u001b";
         incoming.LibraryOverrides[0].LibraryName = "TV\u0000";
         incoming.HardwareDecoder = "videotoolbox\u001f";
+        incoming.VaapiDevice = "/dev/dri/renderD129\u001f";
 
         plugin.UpdateConfiguration(incoming);
 
@@ -70,6 +73,7 @@ public sealed class PluginConfigurationPersistenceTests : IDisposable
         Assert.Equal("h264", restarted.GlobalRules[0].Conditions[0].Value);
         Assert.Equal("TV", restarted.LibraryOverrides[0].LibraryName);
         Assert.Equal("videotoolbox", restarted.HardwareDecoder);
+        Assert.Equal("/dev/dri/renderD129", restarted.VaapiDevice);
         Assert.Empty(_host.Backups());
         Assert.Contains(_host.Logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("Profiles[1].ExtraVideoArgs", StringComparison.Ordinal));
     }

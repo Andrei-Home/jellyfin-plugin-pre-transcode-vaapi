@@ -121,6 +121,58 @@ public class FfmpegCommandBuilderTests
     }
 
     [Fact]
+    public void VaapiEncoder_UploadsFramesToConfiguredDevice_AndPreservesTenBitHevc()
+    {
+        var profile = BaseProfile();
+        profile.VideoCodec = "hevc";
+        profile.VideoEncoder = "hevc_vaapi";
+        var source = Source();
+        source.BitDepth = 10;
+
+        var args = FfmpegCommandBuilder.BuildArguments(
+            profile, source, Presets, "/in.mkv", "/out.mkv", new[] { "vaapi" }, null, "/dev/dri/renderD129").ToList();
+        var deviceIndex = args.IndexOf("-vaapi_device");
+        var inputIndex = args.IndexOf("-i");
+
+        Assert.Equal("/dev/dri/renderD129", args[deviceIndex + 1]);
+        Assert.True(deviceIndex < inputIndex);
+        Assert.Contains("-c:v hevc_vaapi", string.Join(" ", args));
+        Assert.Contains("-qp 21", string.Join(" ", args));
+        Assert.Contains("format=p010le,hwupload", args);
+        Assert.DoesNotContain("-pix_fmt", args);
+        Assert.DoesNotContain("-preset", args);
+    }
+
+    [Fact]
+    public void VaapiEncoder_DefaultsToRenderNodeAndUsesEightBitUploadWhenDepthIsUnknown()
+    {
+        var profile = BaseProfile();
+        profile.VideoEncoder = "hevc_vaapi";
+
+        var args = FfmpegCommandBuilder.BuildArguments(
+            profile, Source(), Presets, "/in.mkv", "/out.mkv").ToList();
+
+        var deviceIndex = args.IndexOf("-vaapi_device");
+        Assert.Equal("/dev/dri/renderD128", args[deviceIndex + 1]);
+        Assert.Contains("format=nv12,hwupload", args);
+        Assert.DoesNotContain("-pix_fmt", args);
+    }
+
+    [Fact]
+    public void VaapiEncoder_CopyProfile_DoesNotInitializeHardwareDevice()
+    {
+        var profile = BaseProfile();
+        profile.VideoCodec = "copy";
+        profile.VideoEncoder = "hevc_vaapi";
+
+        var args = FfmpegCommandBuilder.BuildArguments(
+            profile, Source(), Presets, "/in.mkv", "/out.mkv");
+
+        Assert.DoesNotContain("-vaapi_device", args);
+        Assert.DoesNotContain("hwupload", string.Join(" ", args));
+    }
+
+    [Fact]
     public void CapHeight_AddsScaleFilter_OnlyWhenExceeding()
     {
         var p = BaseProfile();

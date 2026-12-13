@@ -24,7 +24,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Jellyfin.Plugin.PreTranscode\Jellyfin.Plugin.PreTranscode.csproj" />
+    <ProjectReference Include="..\Jellyfin.Plugin.PreTranscode-vaapi\Jellyfin.Plugin.PreTranscode-vaapi.csproj" />
   </ItemGroup>
 
 </Project>

@@ -145,9 +145,9 @@ folder `Pre-Transcode_<version>`, matching the version you built — the example
 
   ```bash
   CID=jellyfin       # your container name (docker ps)
-  VER=0.11.1.0       # the version you built
+  VER=1.0.0.2        # the version you built
   docker exec "$CID" mkdir -p "/config/data/plugins/Pre-Transcode_$VER"
-  docker cp Jellyfin.Plugin.PreTranscode.dll "$CID":"/config/data/plugins/Pre-Transcode_$VER/"
+  docker cp Jellyfin.Plugin.PreTranscode-vaapi.dll "$CID":"/config/data/plugins/Pre-Transcode_$VER/"
   docker restart "$CID"
   ```
 
@@ -161,7 +161,8 @@ All settings live on the plugin's page (**Dashboard → Plugins → Pre-Transcod
   jobs (default 1), **hardware decoding** (off by default; see below), the file-stability window (seconds
   a file must be untouched before it is eligible, to avoid grabbing active downloads), how many finished
   jobs to keep (0 = all), and **"Explain every decision in the log"** (see *Why isn't my rule firing?*
-  below). Pausing the queue is remembered across restarts.
+  below). Pausing the queue is remembered across restarts. VAAPI encoders such as `hevc_vaapi` use the
+  configurable **VAAPI device path**, which defaults to `/dev/dri/renderD128`.
 
   **Hardware decoding** is a server-wide setting, not a per-profile one: it describes the machine, so the
   same GPU decodes the source whichever profile encodes it. Try one job before leaving it on — a method
@@ -264,13 +265,16 @@ dotnet test   --configuration Release   # unit + integration tests
 ```
 
 The plugin DLL is produced at
-`Jellyfin.Plugin.PreTranscode/bin/Release/net10.0/Jellyfin.Plugin.PreTranscode.dll`.
+`Jellyfin.Plugin.PreTranscode-vaapi/bin/Release/net10.0/Jellyfin.Plugin.PreTranscode-vaapi.dll`.
 
 To produce an installable, checksummed zip (and the catalog manifest entry), run:
 
 ```powershell
-./build-plugin.ps1 -Version 0.11.1.0
+./build-plugin.ps1 -Version 1.0.0.2
 ```
+
+On Linux or macOS, use `build-release.sh` with the four-part release version as its argument. It creates
+the same package and refuses to overwrite an existing archive.
 
 ## What's next
 

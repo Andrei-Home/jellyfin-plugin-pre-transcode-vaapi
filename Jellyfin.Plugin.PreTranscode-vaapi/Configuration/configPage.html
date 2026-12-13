@@ -54,6 +54,11 @@
                         <div class="fieldDescription">Decode the <i>source</i> on the GPU instead of the CPU (<code>-hwaccel</code>). This is separate from the encoder your profile picks &mdash; hardware decoding with a software encoder is a valid and often worthwhile combination, because on 4K HEVC material decoding is a large share of the work. <b>Off by default.</b> The list is what your ffmpeg was <i>built</i> with, which isn&rsquo;t proof this machine has the device &mdash; a method the host can&rsquo;t open makes every job fail with an ffmpeg error, so change one job&rsquo;s worth and check the queue page before leaving it on.</div>
                     </div>
                     <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="VaapiDevice">VAAPI device path</label>
+                        <input id="VaapiDevice" type="text" is="emby-input" />
+                        <div class="fieldDescription">Used by profiles selecting a VAAPI video encoder (for example <code>hevc_vaapi</code>). Defaults to <code>/dev/dri/renderD128</code>; change it to your GPU's render node if needed.</div>
+                    </div>
+                    <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="FileStabilitySeconds" title="Guards in-progress downloads">File-stability window (seconds)</label>
                         <input id="FileStabilitySeconds" type="number" is="emby-input" min="0" max="3600" />
                         <div class="fieldDescription">A file&rsquo;s timestamp must be unchanged for this long before it&rsquo;s eligible, so an in-progress download or copy isn&rsquo;t grabbed mid-write.</div>
@@ -647,6 +652,7 @@
             document.getElementById('MaxFinishedJobsKept').value = c.MaxFinishedJobsKept;
             document.getElementById('VerboseRuleLogging').checked = c.VerboseRuleLogging;
             document.getElementById('ProcessingWindowEnabled').checked = c.ProcessingWindowEnabled;
+            document.getElementById('VaapiDevice').value = c.VaapiDevice || '/dev/dri/renderD128';
             fillHardwareDecoders();
             fillWindowTimes();
             syncWindow();
@@ -714,6 +720,7 @@
             c.MaxFinishedJobsKept = parseInt(document.getElementById('MaxFinishedJobsKept').value, 10) || 0;
             c.VerboseRuleLogging = document.getElementById('VerboseRuleLogging').checked;
             c.HardwareDecoder = document.getElementById('HardwareDecoder').value;
+            c.VaapiDevice = document.getElementById('VaapiDevice').value;
             c.ProcessingWindowEnabled = document.getElementById('ProcessingWindowEnabled').checked;
             c.ProcessingWindowStartMinutes = parseInt(document.getElementById('ProcessingWindowStartMinutes').value, 10) || 0;
             c.ProcessingWindowStopMinutes = parseInt(document.getElementById('ProcessingWindowStopMinutes').value, 10) || 0;

@@ -125,6 +125,12 @@ public class PluginConfiguration : BasePluginConfiguration
     public string HardwareDecoder { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets the VAAPI render device used by VAAPI video encoders. Defaults to
+    /// <c>/dev/dri/renderD128</c>.
+    /// </summary>
+    public string VaapiDevice { get; set; } = "/dev/dri/renderD128";
+
+    /// <summary>
     /// Gets or sets the id of the default <see cref="EncodingProfile"/> used when a library has no override.
     /// </summary>
     public string DefaultProfileId { get; set; } = string.Empty;

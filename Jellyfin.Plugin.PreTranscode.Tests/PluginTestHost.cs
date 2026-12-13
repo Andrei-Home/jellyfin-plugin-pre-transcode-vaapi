@@ -40,7 +40,7 @@ internal sealed class PluginTestHost : IDisposable
 
     public string Directory { get; }
 
-    public string ConfigFile => Path.Combine(Directory, "Jellyfin.Plugin.PreTranscode.xml");
+    public string ConfigFile => Path.Combine(Directory, typeof(Plugin).Assembly.GetName().Name + ".xml");
 
     public ListLogger<Plugin> Logger { get; } = new();
 
