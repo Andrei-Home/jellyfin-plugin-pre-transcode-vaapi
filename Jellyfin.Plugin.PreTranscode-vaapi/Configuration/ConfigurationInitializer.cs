@@ -210,6 +210,12 @@ internal static class ConfigurationInitializer
         Field(sb, p.TonemapHdr ? "1" : "0");
         Field(sb, p.TonemapAlgorithm);
         Field(sb, p.Container);
+        Field(sb, p.MetadataTitle);
+        Field(sb, p.MetadataDate);
+        Field(sb, p.MetadataComment);
+        Field(sb, p.MetadataGenre);
+        Field(sb, p.MetadataArtist);
+        Field(sb, p.MetadataAlbum);
         Field(sb, ((int)p.OutputMode).ToString(CultureInfo.InvariantCulture));
         Field(sb, p.OutputDirectory);
         Field(sb, p.AlternateVersionLabel);

@@ -133,6 +133,36 @@ public class EncodingProfile
     public string Container { get; set; } = "mp4";
 
     /// <summary>
+    /// Gets or sets an optional output title metadata override. Empty inherits the source tag.
+    /// </summary>
+    public string MetadataTitle { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets an optional output date/year metadata override. Empty inherits the source tag.
+    /// </summary>
+    public string MetadataDate { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets an optional output comment metadata override. Empty inherits the source tag.
+    /// </summary>
+    public string MetadataComment { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets an optional output genre metadata override. Empty inherits the source tag.
+    /// </summary>
+    public string MetadataGenre { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets an optional output artist metadata override. Empty inherits the source tag.
+    /// </summary>
+    public string MetadataArtist { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets an optional output album metadata override. Empty inherits the source tag.
+    /// </summary>
+    public string MetadataAlbum { get; set; } = string.Empty;
+
+    /// <summary>
     /// Gets or sets what happens to the produced output file.
     /// </summary>
     public OutputHandlingMode OutputMode { get; set; } = OutputHandlingMode.SeparateDirectory;

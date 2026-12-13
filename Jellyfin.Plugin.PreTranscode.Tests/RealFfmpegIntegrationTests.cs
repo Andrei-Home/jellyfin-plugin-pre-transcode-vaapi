@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.PreTranscode.Configuration;
@@ -88,6 +90,124 @@ public class RealFfmpegIntegrationTests
                 // best effort
             }
         }
+    }
+
+    [Theory]
+    [InlineData("matroska")]
+    [InlineData("mp4")]
+    public async Task MetadataTags_AreInheritedOverriddenAndCarriedWithStreams(string container)
+    {
+        var ffmpeg = FfmpegTestBinaries.Find("ffmpeg");
+        var ffprobe = FfmpegTestBinaries.Find("ffprobe");
+        if (ffmpeg is null || ffprobe is null)
+        {
+            return;
+        }
+
+        var work = Path.Combine(Path.GetTempPath(), "pretranscode-tags-" + Path.GetRandomFileName());
+        Directory.CreateDirectory(work);
+        var source = Path.Combine(work, "source.mkv");
+        var output = Path.Combine(work, container == "mp4" ? "output.mp4" : "output.mkv");
+        var subtitle = Path.Combine(work, "subtitle.srt");
+
+        try
+        {
+            await File.WriteAllTextAsync(subtitle, "1\n00:00:00,000 --> 00:00:01,000\nCaption\n");
+            var sourceArgs = new[]
+            {
+                "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=24:duration=1",
+                "-f", "lavfi", "-i", "sine=frequency=1000:duration=1",
+                "-i", subtitle,
+                "-map", "0:v:0", "-map", "1:a:0", "-map", "2:s:0",
+                "-c:v", "mpeg4", "-c:a", "aac", "-c:s", "srt",
+                "-metadata", "title=Source title", "-metadata", "genre=Drama",
+                "-metadata:s:a:0", "language=eng", "-metadata:s:a:0", "title=Main audio",
+                "-disposition:a:0", "default",
+                "-metadata:s:s:0", "language=eng", "-metadata:s:s:0", "title=Forced captions",
+                "-disposition:s:0", "forced", "-shortest", source
+            };
+            await ProcessRunner.RunAsync(ffmpeg, sourceArgs, 60000, CancellationToken.None);
+
+            var encoder = new Mock<IMediaEncoder>();
+            encoder.SetupGet(x => x.EncoderPath).Returns(ffmpeg);
+            encoder.SetupGet(x => x.ProbePath).Returns(ffprobe);
+            var prober = new MediaProber(encoder.Object, NullLogger<MediaProber>.Instance);
+            var sourceInfo = await prober.ProbeAsync(source, CancellationToken.None);
+            Assert.NotNull(sourceInfo);
+            Assert.Single(sourceInfo!.AudioStreams);
+            Assert.Single(sourceInfo.SubtitleStreams);
+
+            var profile = new EncodingProfile
+            {
+                VideoCodec = "mpeg4",
+                VideoEncoder = "mpeg4",
+                AudioCodec = "aac",
+                AudioEncoder = "aac",
+                Container = container,
+                MetadataTitle = "Profile title",
+                MetadataDate = "2026",
+                MetadataComment = "Profile comment",
+                MetadataArtist = "Profile artist",
+                MetadataAlbum = "Profile album"
+            };
+            var args = FfmpegCommandBuilder.BuildArguments(profile, sourceInfo, Array.Empty<ResolutionPreset>(), source, output);
+            var (exitCode, stdErr) = await FfmpegExecutor.RunAsync(ffmpeg, args, sourceInfo.DurationSeconds, null, CancellationToken.None);
+            Assert.True(exitCode == 0, "ffmpeg failed: " + stdErr);
+
+            var probeArgs = new[]
+            {
+                "-v", "error", "-show_entries",
+                "format_tags:stream=index,codec_type:stream_tags:stream_disposition",
+                "-of", "json", output
+            };
+            var probeOutput = await ProcessRunner.RunAsync(ffprobe, probeArgs, 30000, CancellationToken.None);
+            using var document = JsonDocument.Parse(probeOutput);
+            var root = document.RootElement;
+            var formatTags = root.GetProperty("format").GetProperty("tags");
+            Assert.Equal("Profile title", GetTag(formatTags, "title"));
+            Assert.Equal("Drama", GetTag(formatTags, "genre"));
+            Assert.Equal("2026", GetTag(formatTags, "date"));
+            Assert.Equal("Profile comment", GetTag(formatTags, "comment"));
+            Assert.Equal("Profile artist", GetTag(formatTags, "artist"));
+            Assert.Equal("Profile album", GetTag(formatTags, "album"));
+
+            var streams = root.GetProperty("streams").EnumerateArray().ToArray();
+            var audio = Assert.Single(streams, stream => stream.GetProperty("codec_type").GetString() == "audio");
+            var audioTags = audio.GetProperty("tags");
+            Assert.Equal("eng", GetTag(audioTags, "language"));
+            Assert.Equal("Main audio", GetTag(audioTags, "title", "name"));
+            Assert.Equal(1, audio.GetProperty("disposition").GetProperty("default").GetInt32());
+
+            var outputSubtitle = Assert.Single(streams, stream => stream.GetProperty("codec_type").GetString() == "subtitle");
+            var subtitleTags = outputSubtitle.GetProperty("tags");
+            Assert.Equal("eng", GetTag(subtitleTags, "language"));
+            Assert.Equal("Forced captions", GetTag(subtitleTags, "title", "name"));
+            Assert.Equal(1, outputSubtitle.GetProperty("disposition").GetProperty("forced").GetInt32());
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(work, recursive: true);
+            }
+            catch (IOException)
+            {
+                // best effort
+            }
+        }
+    }
+
+    private static string? GetTag(JsonElement tags, params string[] names)
+    {
+        foreach (var tag in tags.EnumerateObject())
+        {
+            if (Array.Exists(names, name => string.Equals(tag.Name, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                return tag.Value.GetString();
+            }
+        }
+
+        return null;
     }
 
     [Fact]

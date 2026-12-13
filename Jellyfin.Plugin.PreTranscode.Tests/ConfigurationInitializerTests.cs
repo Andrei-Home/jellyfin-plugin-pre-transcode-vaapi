@@ -128,6 +128,17 @@ public class ConfigurationInitializerTests
         Assert.Equal(2, config.Profiles.Count);
     }
 
+    [Fact]
+    public void ProfilesDifferingOnlyByMetadataOverride_AreNotCollapsed()
+    {
+        var config = new PluginConfiguration { DefaultsSeeded = true };
+        config.Profiles.Add(new EncodingProfile { Id = "a", Name = "Baseline", MetadataTitle = "Original" });
+        config.Profiles.Add(new EncodingProfile { Id = "b", Name = "Baseline", MetadataTitle = "Archive copy" });
+
+        Assert.False(ConfigurationInitializer.Normalize(config));
+        Assert.Equal(2, config.Profiles.Count);
+    }
+
     // A profile written by an older build has no <SkipIfAlreadyCompliant> element. XmlSerializer leaves
     // such a property at its constructor default, so the compliance skip must stay ON for those configs —
     // an upgrade that silently started re-transcoding a whole library would be far worse than the bug.
@@ -156,6 +167,12 @@ public class ConfigurationInitializerTests
     {
         var original = new PluginConfiguration();
         ConfigurationInitializer.Normalize(original); // seed defaults, as first run would
+        original.Profiles[0].MetadataTitle = "Tagged title";
+        original.Profiles[0].MetadataDate = "2026";
+        original.Profiles[0].MetadataComment = "Profile metadata";
+        original.Profiles[0].MetadataGenre = "Drama";
+        original.Profiles[0].MetadataArtist = "Artist";
+        original.Profiles[0].MetadataAlbum = "Album";
 
         var serializer = new XmlSerializer(typeof(PluginConfiguration));
         string xml;
@@ -175,6 +192,12 @@ public class ConfigurationInitializerTests
         Assert.Equal(4, reloaded.ResolutionPresets.Count);
         Assert.Single(reloaded.Profiles);
         Assert.Single(reloaded.GlobalRules);
+        Assert.Equal("Tagged title", reloaded.Profiles[0].MetadataTitle);
+        Assert.Equal("2026", reloaded.Profiles[0].MetadataDate);
+        Assert.Equal("Profile metadata", reloaded.Profiles[0].MetadataComment);
+        Assert.Equal("Drama", reloaded.Profiles[0].MetadataGenre);
+        Assert.Equal("Artist", reloaded.Profiles[0].MetadataArtist);
+        Assert.Equal("Album", reloaded.Profiles[0].MetadataAlbum);
 
         // And normalizing the reloaded config is a no-op (already seeded, no duplicates).
         Assert.False(ConfigurationInitializer.Normalize(reloaded));

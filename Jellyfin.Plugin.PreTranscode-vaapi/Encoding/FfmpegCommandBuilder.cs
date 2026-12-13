@@ -110,6 +110,7 @@ internal static class FfmpegCommandBuilder
 
         args.Add("-map_metadata");
         args.Add("0");
+        AddMetadataOverrides(args, profile);
         args.Add("-map_chapters");
         args.Add("0");
 
@@ -917,6 +918,27 @@ internal static class FfmpegCommandBuilder
     private static void AddRaw(List<string> args, string raw)
     {
         args.AddRange(Tokenize(raw));
+    }
+
+    private static void AddMetadataOverrides(List<string> args, EncodingProfile profile)
+    {
+        AddMetadataOverride(args, "title", profile.MetadataTitle);
+        AddMetadataOverride(args, "date", profile.MetadataDate);
+        AddMetadataOverride(args, "comment", profile.MetadataComment);
+        AddMetadataOverride(args, "genre", profile.MetadataGenre);
+        AddMetadataOverride(args, "artist", profile.MetadataArtist);
+        AddMetadataOverride(args, "album", profile.MetadataAlbum);
+    }
+
+    private static void AddMetadataOverride(List<string> args, string key, string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return;
+        }
+
+        args.Add("-metadata");
+        args.Add(key + "=" + value);
     }
 
     /// <summary>

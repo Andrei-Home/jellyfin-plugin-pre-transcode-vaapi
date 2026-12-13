@@ -424,6 +424,13 @@
                 labelRow.style.display = (m === 'AddAsAlternateVersion') ? '' : 'none';
             }
             om.select.addEventListener('change', syncOutput); syncOutput();
+            host.appendChild(subHeading('File metadata tags', 'Optional global metadata overrides. Blank fields keep the source tags; output support varies by container.'));
+            host.appendChild(labeledInput('pMetadataTitle', 'Title', 'text', p.MetadataTitle, 'Overrides the output title tag.'));
+            host.appendChild(labeledInput('pMetadataDate', 'Date / year', 'text', p.MetadataDate, 'Overrides the output date tag, for example 2026.'));
+            host.appendChild(labeledInput('pMetadataComment', 'Comment', 'text', p.MetadataComment, 'Overrides the output comment tag.'));
+            host.appendChild(labeledInput('pMetadataGenre', 'Genre', 'text', p.MetadataGenre, 'Overrides the output genre tag.'));
+            host.appendChild(labeledInput('pMetadataArtist', 'Artist', 'text', p.MetadataArtist, 'Overrides the output artist tag.'));
+            host.appendChild(labeledInput('pMetadataAlbum', 'Album', 'text', p.MetadataAlbum, 'Overrides the output album tag.'));
             host.appendChild(labeledCheckbox('pDiscardOutputIfLarger', 'Keep original if the transcode is not smaller', p.DiscardOutputIfLarger, 'After a successful encode, if the new file is not smaller than the source, throw it away and keep the original untouched. Useful when re-encoding to a more efficient codec that occasionally produces a bigger file.'));
             host.appendChild(labeledCheckbox('pSkipIfAlreadyCompliant', 'Skip files already matching this profile', p.SkipIfAlreadyCompliant !== false, 'On by default, and what makes repeated sweeps cheap: a source whose video codec, audio codec, container, resolution and channel count already match this profile is skipped, because re-encoding it would change nothing. <b>This check does not look at file size or bitrate.</b> So if this profile exists to shrink material that already carries the target codec &mdash; driven by <i>FileSizeMb</i> or <i>VideoBitrateKbps</i> trigger rules &mdash; turn this off, or your rules will match and then be vetoed here.'));
 
@@ -459,6 +466,9 @@
             p.OutputMode = val('pOutputMode'); p.OutputDirectory = val('pOutputDirectory');
             p.AlternateVersionLabel = val('pAlternateVersionLabel'); p.DiscardOutputIfLarger = chk('pDiscardOutputIfLarger');
             p.SkipIfAlreadyCompliant = chk('pSkipIfAlreadyCompliant');
+            p.MetadataTitle = val('pMetadataTitle'); p.MetadataDate = val('pMetadataDate');
+            p.MetadataComment = val('pMetadataComment'); p.MetadataGenre = val('pMetadataGenre');
+            p.MetadataArtist = val('pMetadataArtist'); p.MetadataAlbum = val('pMetadataAlbum');
             p.ExtraVideoArgs = val('pExtraVideoArgs'); p.ExtraOutputArgs = val('pExtraOutputArgs');
         }
 
@@ -785,7 +795,7 @@
         page.querySelector('#DefaultProfileId').addEventListener('change', function () { state.config.DefaultProfileId = this.value; });
         page.querySelector('#btnAddProfile').addEventListener('click', function () {
             commitProfileEditor();
-            var p = { Id: guid(), Name: 'New profile', VideoCodec: 'h264', VideoEncoder: 'libx264', VideoQualityMode: 'Crf', Crf: 21, VideoBitrateKbps: 6000, VideoMaxBitrateKbps: 0, Preset: 'medium', PixelFormatMode: 'Auto', ExtraVideoArgs: '', ResolutionMode: 'Unchanged', MaxWidth: 0, MaxHeight: 0, ResolutionPresetId: '', AudioCodec: 'aac', AudioEncoder: 'aac', AudioBitrateKbps: 256, ChannelPolicy: 'Unchanged', MaxAudioChannels: 2, TonemapHdr: false, TonemapAlgorithm: 'hable', Container: 'mp4', OutputMode: 'SeparateDirectory', OutputDirectory: '', AlternateVersionLabel: 'Pre-Transcode', DiscardOutputIfLarger: false, SkipIfAlreadyCompliant: true, ExtraOutputArgs: '' };
+            var p = { Id: guid(), Name: 'New profile', VideoCodec: 'h264', VideoEncoder: 'libx264', VideoQualityMode: 'Crf', Crf: 21, VideoBitrateKbps: 6000, VideoMaxBitrateKbps: 0, Preset: 'medium', PixelFormatMode: 'Auto', ExtraVideoArgs: '', ResolutionMode: 'Unchanged', MaxWidth: 0, MaxHeight: 0, ResolutionPresetId: '', AudioCodec: 'aac', AudioEncoder: 'aac', AudioBitrateKbps: 256, ChannelPolicy: 'Unchanged', MaxAudioChannels: 2, TonemapHdr: false, TonemapAlgorithm: 'hable', Container: 'mp4', MetadataTitle: '', MetadataDate: '', MetadataComment: '', MetadataGenre: '', MetadataArtist: '', MetadataAlbum: '', OutputMode: 'SeparateDirectory', OutputDirectory: '', AlternateVersionLabel: 'Pre-Transcode', DiscardOutputIfLarger: false, SkipIfAlreadyCompliant: true, ExtraOutputArgs: '' };
             state.config.Profiles.push(p); refreshProfileChoices(); document.getElementById('ProfileSelector').value = p.Id; renderProfileEditor();
         });
         function libraryLabel(lo) {

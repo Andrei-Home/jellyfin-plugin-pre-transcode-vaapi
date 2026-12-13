@@ -85,6 +85,40 @@ public class FfmpegCommandBuilderTests
     }
 
     [Fact]
+    public void MetadataOverrides_KeepSourceMapping_AndEmitOnlyConfiguredTags()
+    {
+        var profile = BaseProfile();
+        profile.MetadataTitle = "A Film = Director's Cut";
+        profile.MetadataDate = "2026";
+        profile.MetadataComment = "Tagged by Pre-Transcode";
+        profile.MetadataGenre = "Drama";
+        profile.MetadataArtist = "Pre-Transcode";
+        profile.MetadataAlbum = "Compatibility exports";
+
+        var args = FfmpegCommandBuilder.BuildArguments(profile, Source(), Presets, "/in.mkv", "/out.mp4").ToList();
+
+        Assert.Contains("-map_metadata", args);
+        Assert.Contains("0", args);
+        Assert.Contains("-map_chapters", args);
+        Assert.Contains("title=A Film = Director's Cut", args);
+        Assert.Contains("date=2026", args);
+        Assert.Contains("comment=Tagged by Pre-Transcode", args);
+        Assert.Contains("genre=Drama", args);
+        Assert.Contains("artist=Pre-Transcode", args);
+        Assert.Contains("album=Compatibility exports", args);
+    }
+
+    [Fact]
+    public void MetadataOverrides_BlankValuesDoNotReplaceInheritedTags()
+    {
+        var args = FfmpegCommandBuilder.BuildArguments(BaseProfile(), Source(), Presets, "/in.mkv", "/out.mp4").ToList();
+
+        Assert.Equal(0, args.Count(argument => argument == "-metadata"));
+        Assert.Contains("-map_metadata", args);
+        Assert.Contains("0", args);
+    }
+
+    [Fact]
     public void BitrateMode_EmitsBitrateAndMaxrate()
     {
         var p = BaseProfile();

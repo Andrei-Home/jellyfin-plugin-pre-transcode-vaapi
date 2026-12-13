@@ -187,11 +187,21 @@ All settings live on the plugin's page (**Dashboard → Plugins → Pre-Transcod
 - **Encoding profiles** — one or more named profiles. Each defines the target video codec + encoder,
   quality (CRF/QP *or* target/max bitrate), preset, resolution policy (unchanged / cap width / cap
   height / cap longest edge / match a preset), audio codec + encoder + bitrate + downmix policy,
-  HDR tone-mapping (on/off + algorithm), container, and the **output handling policy**.
+  HDR tone-mapping (on/off + algorithm), container, optional title/date/comment/genre/artist/album
+  metadata overrides, and the **output handling policy**.
 - **Resolution presets** — editable named resolutions (2160p/1080p/720p/480p seeded).
 - **Global trigger rules** — an item is queued when **any enabled rule** matches. Within a rule,
   conditions are combined by **AND** or **OR**.
 - **Per-library overrides** — assign a specific profile and/or rule set to individual libraries.
+
+### File metadata tags
+
+Source-wide metadata and chapters are carried into the output by default. Each encoding profile can
+override common global tags (title, date/year, comment, genre, artist and album); blank fields leave
+the source tag unchanged. Audio and subtitle track labels/language and supported disposition flags
+are carried with mapped streams where FFmpeg and the selected output container support them. MP4
+cannot represent every Matroska tag or track property, so some MKV-only metadata may not survive an
+MP4 conversion. MP4 may expose a track title as a `name`/handler label rather than a `title` tag.
 
 ### Output handling policies
 
