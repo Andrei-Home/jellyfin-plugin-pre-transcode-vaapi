@@ -168,6 +168,12 @@ For Docker, download the Jellyfin 12 package and run this from the directory con
 
 Restart Jellyfin, then open **Dashboard → Plugins → Pre-Transcode**.
 
+**When upgrading manually:** stop Jellyfin and remove the previous Pre-Transcode DLL from the
+plugin install directory before copying in the new package. Keep only the DLL shipped in the
+selected package and its `meta.json`; loading both `Jellyfin.Plugin.PreTranscode.dll` and
+`Jellyfin.Plugin.PreTranscode-vaapi.dll` causes a configuration type collision and prevents startup.
+Do not delete the separate plugin configuration/data directory.
+
 ## Configuration
 
 All settings live on the plugin's page (**Dashboard → Plugins → Pre-Transcode**):
