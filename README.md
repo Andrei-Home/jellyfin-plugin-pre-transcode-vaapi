@@ -252,6 +252,99 @@ MP4 conversion. MP4 may expose a track title as a `name`/handler label rather th
    filtered — the control center never loads more than a screenful, so a library that produces tens of
    thousands of jobs no longer means a page hundreds of screens long.
 
+### Optional: Show transcoding progress on the Jellyfin Web home page
+
+Jellyfin's plugin API only allows pages inside the **Admin Dashboard** — it has no native hook for
+adding widgets to the user-facing home page, and native client apps (Android TV, Roku, Swiftfin, etc.)
+render their own UIs.
+
+For **Jellyfin Web**, you can display a live progress banner at the top of the home page by polling
+the plugin's `PreTranscode/Queue/Overview` endpoint with the community **JavaScript Injector** plugin
+(or a custom `<script>` loaded in Jellyfin Web's `index.html`):
+
+```javascript
+(function () {
+    var BANNER_ID = 'pretranscode-home-banner';
+    var POLL_MS = 3000;
+
+    function ensureBanner() {
+        var home = document.querySelector('#indexPage:not(.hide) .homeSectionsContainer');
+        if (!home) return null;
+        var el = document.getElementById(BANNER_ID);
+        if (!el) {
+            el = document.createElement('div');
+            el.id = BANNER_ID;
+            el.style.cssText = 'margin:0 3.3% 1.2em;padding:0.8em 1em;border-radius:6px;background:rgba(255,255,255,0.06);display:none;';
+            home.parentNode.insertBefore(el, home);
+        }
+        return el;
+    }
+
+    function poll() {
+        if (!window.ApiClient || !ApiClient.isLoggedIn()) return;
+        var homeVisible = document.querySelector('#indexPage:not(.hide)');
+        if (!homeVisible) return;
+
+        ApiClient.ajax({
+            type: 'GET',
+            url: ApiClient.getUrl('PreTranscode/Queue/Overview', { upNext: 0, recent: 0 }),
+            dataType: 'json'
+        }).then(function (data) {
+            var banner = ensureBanner();
+            if (!banner) return;
+
+            var jobs = data && data.ProcessingJobs || [];
+            if (!jobs.length && !(data && data.Pending > 0)) {
+                banner.style.display = 'none';
+                return;
+            }
+
+            banner.style.display = 'block';
+            banner.textContent = '';
+
+            jobs.forEach(function (job) {
+                var pct = Math.max(0, Math.min(100, Number(job.Progress) || 0)).toFixed(1);
+                var row = document.createElement('div');
+                row.style.marginBottom = '0.4em';
+
+                var label = document.createElement('div');
+                label.style.cssText = 'display:flex;justify-content:space-between;font-size:0.9em;margin-bottom:0.25em;';
+                var title = document.createElement('span');
+                title.textContent = 'Pre-Transcoding: ' + (job.DisplayName || 'Item') +
+                    (data.Pending > 0 ? ' (+' + data.Pending + ' queued)' : '');
+                var right = document.createElement('span');
+                right.textContent = (job.StatusDetail ? job.StatusDetail + ' · ' : '') + pct + '%';
+                label.appendChild(title);
+                label.appendChild(right);
+
+                var track = document.createElement('div');
+                track.style.cssText = 'height:4px;background:rgba(255,255,255,0.15);border-radius:2px;overflow:hidden;';
+                var fill = document.createElement('div');
+                fill.style.cssText = 'height:100%;background:#00a4dc;transition:width 0.4s;width:' + pct + '%;';
+                track.appendChild(fill);
+
+                row.appendChild(label);
+                row.appendChild(track);
+                banner.appendChild(row);
+            });
+
+            if (!jobs.length && data.Pending > 0) {
+                banner.textContent = 'Pre-Transcode: ' + data.Pending + ' item(s) queued' +
+                    (data.IsPaused ? ' (paused)' : '');
+            }
+        }).catch(function () {
+            // Non-admin users receive 403 Forbidden; hide silently.
+        });
+    }
+
+    setInterval(poll, POLL_MS);
+    document.addEventListener('viewshow', poll);
+})();
+```
+
+> **Note:** Because the `/PreTranscode/*` API requires administrator privileges (`RequiresElevation`),
+> only Jellyfin administrators will see the home-page banner; standard users will not see it.
+
 ### Why isn't my rule firing?
 
 Switch on **"Explain every decision in the log"** (General) and run a sweep. Every item then logs the
