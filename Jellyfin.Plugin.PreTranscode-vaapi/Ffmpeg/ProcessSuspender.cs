@@ -89,10 +89,10 @@ internal static partial class ProcessSuspender
     [SupportedOSPlatform("windows")]
     [LibraryImport("ntdll.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static partial int NtSuspendProcess(IntPtr processHandle);
+    private static partial int NtSuspendProcess(nint processHandle);
 
     [SupportedOSPlatform("windows")]
     [LibraryImport("ntdll.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static partial int NtResumeProcess(IntPtr processHandle);
+    private static partial int NtResumeProcess(nint processHandle);
 }

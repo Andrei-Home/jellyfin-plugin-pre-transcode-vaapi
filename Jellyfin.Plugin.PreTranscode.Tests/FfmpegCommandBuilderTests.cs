@@ -207,6 +207,102 @@ public class FfmpegCommandBuilderTests
     }
 
     [Fact]
+    public void VaapiDecoderAndEncoder_KeepsFramesOnGpu_WithoutMemoryRoundTrip()
+    {
+        var profile = BaseProfile();
+        profile.VideoCodec = "hevc";
+        profile.VideoEncoder = "hevc_vaapi";
+        profile.ExtraVideoArgs = "-compression_level 4";
+        var source = Source();
+        source.BitDepth = 10;
+
+        var args = FfmpegCommandBuilder.BuildArguments(
+            profile, source, Presets, "/in.mkv", "/out.mkv", new[] { "vaapi" }, "vaapi", "/dev/dri/renderD128").ToList();
+        var hwaccelIndex = args.IndexOf("-hwaccel");
+        var outputFormatIndex = args.IndexOf("-hwaccel_output_format");
+        var inputIndex = args.IndexOf("-i");
+
+        Assert.True(hwaccelIndex >= 0 && hwaccelIndex < inputIndex);
+        Assert.Equal("vaapi", args[hwaccelIndex + 1]);
+        Assert.True(outputFormatIndex > hwaccelIndex && outputFormatIndex < inputIndex);
+        Assert.Equal("vaapi", args[outputFormatIndex + 1]);
+        Assert.Contains("-compression_level", args);
+        Assert.Contains("format=p010le|vaapi,hwupload,scale_vaapi=format=p010le", args);
+        Assert.DoesNotContain("-pix_fmt", args);
+    }
+
+    [Fact]
+    public void VaapiDecoderAndEncoder_ScalesOnGpuWithScaleVaapi()
+    {
+        var profile = BaseProfile();
+        profile.VideoCodec = "hevc";
+        profile.VideoEncoder = "hevc_vaapi";
+        profile.ResolutionMode = ResolutionMode.CapHeight;
+        profile.MaxHeight = 1080;
+
+        var args = FfmpegCommandBuilder.BuildArguments(
+            profile, Source(3840, 2160), Presets, "/in.mkv", "/out.mkv", new[] { "vaapi" }, "vaapi").ToList();
+
+        Assert.Contains("-hwaccel_output_format", args);
+        Assert.Contains("format=nv12|vaapi,hwupload,scale_vaapi=w=-2:h=1080:format=nv12", args);
+
+        profile.ResolutionMode = ResolutionMode.UsePreset;
+        profile.ResolutionPresetId = "1080p";
+        var presetArgs = FfmpegCommandBuilder.BuildArguments(
+            profile, Source(3840, 1600), Presets, "/in.mkv", "/out.mkv", new[] { "vaapi" }, "vaapi").ToList();
+
+        Assert.Contains(
+            "format=nv12|vaapi,hwupload,scale_vaapi=w=1920:h=1080:force_original_aspect_ratio=decrease:force_divisible_by=2:format=nv12",
+            presetArgs);
+    }
+
+    [Theory]
+    [InlineData("tonemap")]
+    [InlineData("custom_vf")]
+    [InlineData("rotated")]
+    [InlineData("container_crop")]
+    [InlineData("odd_size")]
+    public void VaapiDecoderAndEncoder_FallsBackToSystemMemory_WhenSoftwareProcessingIsRequired(string scenario)
+    {
+        var profile = BaseProfile();
+        profile.VideoCodec = "hevc";
+        profile.VideoEncoder = "hevc_vaapi";
+        var source = Source(1920, 1080);
+
+        switch (scenario)
+        {
+            case "tonemap":
+                profile.TonemapHdr = true;
+                source.IsHdr = true;
+                break;
+            case "custom_vf":
+                profile.ExtraVideoArgs = "-vf hqdn3d";
+                break;
+            case "rotated":
+                source.Rotation = 90;
+                break;
+            case "container_crop":
+                source.CodedWidth = 1920;
+                source.CodedHeight = 1080;
+                source.Height = 800;
+                break;
+            case "odd_size":
+                source.Width = 721;
+                source.Height = 303;
+                break;
+        }
+
+        var args = FfmpegCommandBuilder.BuildArguments(
+            profile, source, Presets, "/in.mkv", "/out.mkv", new[] { "vaapi" }, "vaapi").ToList();
+        var cmd = string.Join(" ", args);
+
+        Assert.Contains("-hwaccel vaapi", cmd);
+        Assert.DoesNotContain("-hwaccel_output_format", args);
+        Assert.DoesNotContain("scale_vaapi", cmd);
+        Assert.Contains("format=nv12,hwupload", cmd);
+    }
+
+    [Fact]
     public void CapHeight_AddsScaleFilter_OnlyWhenExceeding()
     {
         var p = BaseProfile();

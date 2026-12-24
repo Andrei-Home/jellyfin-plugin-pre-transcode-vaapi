@@ -38,10 +38,12 @@ internal static class FfmpegCommandBuilder
         string? vaapiDevice = null)
     {
         var args = new List<string> { "-y", "-hide_banner" };
+        var normalizedDecoder = NormalizeHardwareDecoder(hardwareDecoder);
+        var vaapiGpuPipeline = CanKeepVaapiFramesOnGpu(profile, source, encoderPixelFormats, normalizedDecoder);
 
         // -hwaccel is an INPUT option: it must precede the -i it applies to, which is why it is emitted
         // here rather than alongside the video settings it otherwise belongs with.
-        AddHardwareDecoder(args, profile, hardwareDecoder);
+        AddHardwareDecoder(args, profile, normalizedDecoder, vaapiGpuPipeline);
         AddVaapiDevice(args, profile, vaapiDevice);
 
         // Restrict the input to local-file protocols. The source is always a verified local library file,
@@ -147,39 +149,50 @@ internal static class FfmpegCommandBuilder
 
             AddQuality(args, profile);
 
-            if (profile.TonemapHdr && source.IsHdr)
+            if (vaapiGpuPipeline)
             {
-                filters.Add(BuildTonemapChain(profile.TonemapAlgorithm));
+                AddRawWithFilters(args, profile.ExtraVideoArgs, filters);
+                var vaapiFormat = VaapiInputPixelFormat(profile, source);
+                filters.Add(
+                    "format=" + vaapiFormat + "|vaapi,hwupload,"
+                    + ResolutionCalculator.BuildVaapiScaleFilter(profile, source, presets, vaapiFormat));
             }
-
-            var scale = ResolutionCalculator.BuildScaleFilter(profile, source, presets);
-            if (scale is not null)
+            else
             {
-                filters.Add(scale);
-            }
+                if (profile.TonemapHdr && source.IsHdr)
+                {
+                    filters.Add(BuildTonemapChain(profile.TonemapAlgorithm));
+                }
 
-            // Emitted before ExtraVideoArgs so an admin can still override it outright.
-            var vaapiEncoder = IsVaapiEncoder(profile.VideoEncoder);
-            var pixelFormat = ChoosePixelFormat(profile, source, encoderPixelFormats);
-            if (!vaapiEncoder && pixelFormat is not null)
-            {
-                args.Add("-pix_fmt");
-                args.Add(pixelFormat);
-            }
+                var scale = ResolutionCalculator.BuildScaleFilter(profile, source, presets);
+                if (scale is not null)
+                {
+                    filters.Add(scale);
+                }
 
-            AddRawWithFilters(args, profile.ExtraVideoArgs, filters);
+                // Emitted before ExtraVideoArgs so an admin can still override it outright.
+                var vaapiEncoder = IsVaapiEncoder(profile.VideoEncoder);
+                var pixelFormat = ChoosePixelFormat(profile, source, encoderPixelFormats);
+                if (!vaapiEncoder && pixelFormat is not null)
+                {
+                    args.Add("-pix_fmt");
+                    args.Add(pixelFormat);
+                }
 
-            // Last in the chain, so it is the frame the encoder actually receives — after the admin's
-            // own filters too — that is made even.
-            var even = scale is null ? EvenDimensionFilter(pixelFormat, source) : null;
-            if (even is not null)
-            {
-                filters.Add(even);
-            }
+                AddRawWithFilters(args, profile.ExtraVideoArgs, filters);
 
-            if (vaapiEncoder)
-            {
-                filters.Add("format=" + VaapiInputPixelFormat(profile, source) + ",hwupload");
+                // Last in the chain, so it is the frame the encoder actually receives — after the admin's
+                // own filters too — that is made even.
+                var even = scale is null ? EvenDimensionFilter(pixelFormat, source) : null;
+                if (even is not null)
+                {
+                    filters.Add(even);
+                }
+
+                if (vaapiEncoder)
+                {
+                    filters.Add("format=" + VaapiInputPixelFormat(profile, source) + ",hwupload");
+                }
             }
         }
 
@@ -411,7 +424,9 @@ internal static class FfmpegCommandBuilder
     }
 
     /// <summary>
-    /// Emits <c>-hwaccel</c> so ffmpeg decodes the source on the GPU instead of the CPU.
+    /// Emits <c>-hwaccel</c> so ffmpeg decodes the source on the GPU instead of the CPU, and keeps
+    /// decoded surfaces in GPU memory (<c>-hwaccel_output_format vaapi</c>) when both decode and encode
+    /// run on VAAPI with no software filter requirements.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -419,15 +434,13 @@ internal static class FfmpegCommandBuilder
     /// only thing initialising a hardware device could do is fail.
     /// </para>
     /// <para>
-    /// Deliberately without <c>-hwaccel_output_format</c>. Naming an output format keeps decoded frames
-    /// in GPU memory, which is faster again, but every filter this builder emits — the scale and tonemap
-    /// chains — is a software filter that cannot read a hardware frame. Recent ffmpeg papers over that by
-    /// inserting <c>hwdownload</c> into the graph itself: measured working on ffmpeg 9.0.1, videotoolbox
-    /// plus a scale filter, output correct. That is version-dependent behaviour though, and the plugin
-    /// runs against whatever binary the server happens to have. Leaving the option off asks for frames in
-    /// system memory outright, so hardware decoding composes with resolution caps and tone-mapping on
-    /// every version rather than on new ones. The copy back costs some of the win; depending on a filter
-    /// ffmpeg may or may not insert for you could cost all of it.
+    /// Non-VAAPI decoders (and VAAPI jobs that require software filtering, display-matrix rotation,
+    /// container cropping, or odd-dimension trimming) omit <c>-hwaccel_output_format</c> so decoded
+    /// frames arrive in system memory and compose cleanly with software filters across ffmpeg versions.
+    /// When both decoding and encoding use VAAPI and none of those software steps apply, pinning
+    /// <c>-hwaccel_output_format vaapi</c> paired with <c>format=…|vaapi,hwupload,scale_vaapi=…</c>
+    /// avoids the GPU-to-RAM-to-GPU round-trip while still gracefully uploading CPU frames if ffmpeg
+    /// falls back to software decoding for an unsupported input profile.
     /// </para>
     /// <para>
     /// The value reaches ffmpeg through ArgumentList, so it is never shell-interpreted, but it is still
@@ -437,12 +450,34 @@ internal static class FfmpegCommandBuilder
     /// </remarks>
     /// <param name="args">The argument list being built.</param>
     /// <param name="profile">The target profile.</param>
-    /// <param name="hardwareDecoder">The configured method, or null/empty for software decoding.</param>
-    private static void AddHardwareDecoder(List<string> args, EncodingProfile profile, string? hardwareDecoder)
+    /// <param name="normalizedHardwareDecoder">The validated lowercase method, or null for software decoding.</param>
+    /// <param name="keepVaapiFramesOnGpu">Whether decoded VAAPI surfaces can stay on the GPU.</param>
+    private static void AddHardwareDecoder(
+        List<string> args,
+        EncodingProfile profile,
+        string? normalizedHardwareDecoder,
+        bool keepVaapiFramesOnGpu)
     {
-        if (string.IsNullOrWhiteSpace(hardwareDecoder) || IsCopy(profile.VideoCodec))
+        if (normalizedHardwareDecoder is null || IsCopy(profile.VideoCodec))
         {
             return;
+        }
+
+        args.Add("-hwaccel");
+        args.Add(normalizedHardwareDecoder);
+
+        if (keepVaapiFramesOnGpu)
+        {
+            args.Add("-hwaccel_output_format");
+            args.Add("vaapi");
+        }
+    }
+
+    private static string? NormalizeHardwareDecoder(string? hardwareDecoder)
+    {
+        if (string.IsNullOrWhiteSpace(hardwareDecoder))
+        {
+            return null;
         }
 
         var method = hardwareDecoder.Trim().ToLowerInvariant();
@@ -450,12 +485,65 @@ internal static class FfmpegCommandBuilder
         {
             if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'))
             {
-                return;
+                return null;
             }
         }
 
-        args.Add("-hwaccel");
-        args.Add(method);
+        return method;
+    }
+
+    private static bool CanKeepVaapiFramesOnGpu(
+        EncodingProfile profile,
+        MediaProbeInfo source,
+        IReadOnlyList<string>? encoderPixelFormats,
+        string? normalizedHardwareDecoder)
+    {
+        if (IsCopy(profile.VideoCodec)
+            || !IsVaapiEncoder(profile.VideoEncoder)
+            || !Same(normalizedHardwareDecoder ?? string.Empty, "vaapi"))
+        {
+            return false;
+        }
+
+        if ((profile.TonemapHdr && source.IsHdr)
+            || HasCustomVideoFilter(profile.ExtraVideoArgs)
+            || HasCustomVideoFilter(profile.ExtraOutputArgs))
+        {
+            return false;
+        }
+
+        if (source.Rotation != 0 || HasKnownContainerCrop(source))
+        {
+            return false;
+        }
+
+        var pixelFormat = ChoosePixelFormat(profile, source, encoderPixelFormats);
+        return EvenDimensionFilter(pixelFormat, source) is null;
+    }
+
+    private static bool HasKnownContainerCrop(MediaProbeInfo source)
+    {
+        return (source.CodedWidth > 0 || source.CodedHeight > 0) && source.HasContainerCrop;
+    }
+
+    private static bool HasCustomVideoFilter(string raw)
+    {
+        var tokens = Tokenize(raw);
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            var token = tokens[i];
+            if (Same(token, "-vf")
+                || Same(token, "-filter:v")
+                || Same(token, "-filter_complex")
+                || Same(token, "-lavfi")
+                || token.StartsWith("-vf:", StringComparison.OrdinalIgnoreCase)
+                || token.StartsWith("-filter:v:", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void AddVaapiDevice(List<string> args, EncodingProfile profile, string? vaapiDevice)

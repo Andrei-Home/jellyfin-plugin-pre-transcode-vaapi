@@ -1,3 +1,5 @@
+#pragma warning disable SA1649 // File groups small configuration enums in one file
+
 namespace Jellyfin.Plugin.PreTranscode.Configuration;
 
 /// <summary>

@@ -283,6 +283,127 @@ public class RealFfmpegIntegrationTests
         }
     }
 
+    [Fact]
+    public async Task VaapiZeroCopyPipeline_DecodesScalesAndEncodesOnGpu_AndHandlesSoftwareDecodeFallback()
+    {
+        var ffmpeg = FfmpegTestBinaries.Find("ffmpeg");
+        var ffprobe = FfmpegTestBinaries.Find("ffprobe");
+        const string vaapiDevice = "/dev/dri/renderD128";
+        if (ffmpeg is null || ffprobe is null || !File.Exists(vaapiDevice))
+        {
+            return;
+        }
+
+        var encoders = await ProcessRunner.RunAsync(ffmpeg, "-hide_banner -encoders", 30000, CancellationToken.None);
+        var hwaccels = await ProcessRunner.RunAsync(ffmpeg, "-hide_banner -hwaccels", 30000, CancellationToken.None);
+        if (!encoders.Contains("hevc_vaapi", StringComparison.Ordinal)
+            || !hwaccels.Contains("vaapi", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var work = Path.Combine(Path.GetTempPath(), "pretranscode-vaapi-gpu-" + Path.GetRandomFileName());
+        Directory.CreateDirectory(work);
+        var hwDecodableSource = Path.Combine(work, "hw_source.mkv");
+        var swFallbackSource = Path.Combine(work, "sw_fallback.mkv");
+        var hwOutput = Path.Combine(work, "hw_output.mkv");
+        var swFallbackOutput = Path.Combine(work, "sw_output.mkv");
+
+        try
+        {
+            // 1. Hardware-decodable 8-bit H.264 -> scaled on GPU via scale_vaapi -> hevc_vaapi.
+            await ProcessRunner.RunAsync(
+                ffmpeg,
+                new[]
+                {
+                    "-y", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=24:duration=2",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", hwDecodableSource
+                },
+                60000,
+                CancellationToken.None);
+
+            // 2. 10-bit H.264 (High 10), which VAAPI cannot decode in hardware -> exercises CPU fallback + hwupload.
+            await ProcessRunner.RunAsync(
+                ffmpeg,
+                new[]
+                {
+                    "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=24:duration=2",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p10le", swFallbackSource
+                },
+                60000,
+                CancellationToken.None);
+
+            var encoder = new Mock<IMediaEncoder>();
+            encoder.SetupGet(x => x.EncoderPath).Returns(ffmpeg);
+            encoder.SetupGet(x => x.ProbePath).Returns(ffprobe);
+            var prober = new MediaProber(encoder.Object, NullLogger<MediaProber>.Instance);
+
+            var hwInfo = await prober.ProbeAsync(hwDecodableSource, CancellationToken.None);
+            Assert.NotNull(hwInfo);
+
+            var scaledProfile = new EncodingProfile
+            {
+                VideoCodec = "hevc",
+                VideoEncoder = "hevc_vaapi",
+                VideoQualityMode = QualityMode.Crf,
+                Crf = 24,
+                ResolutionMode = ResolutionMode.CapWidth,
+                MaxWidth = 320,
+                AudioCodec = "copy",
+                Container = "matroska"
+            };
+            var hwArgs = FfmpegCommandBuilder.BuildArguments(
+                scaledProfile, hwInfo!, Array.Empty<ResolutionPreset>(), hwDecodableSource, hwOutput, new[] { "vaapi" }, "vaapi", vaapiDevice);
+            Assert.Contains("-hwaccel_output_format", hwArgs);
+
+            var (hwExit, hwErr) = await FfmpegExecutor.RunAsync(
+                ffmpeg, hwArgs, hwInfo!.DurationSeconds, null, CancellationToken.None);
+            Assert.True(hwExit == 0, "VAAPI GPU decode+scale+encode failed: " + hwErr);
+
+            var hwOutInfo = await prober.ProbeAsync(hwOutput, CancellationToken.None);
+            Assert.NotNull(hwOutInfo);
+            Assert.Equal("hevc", hwOutInfo!.VideoCodec);
+            Assert.Equal(320, hwOutInfo.Width);
+            Assert.Equal(180, hwOutInfo.Height);
+
+            var swInfo = await prober.ProbeAsync(swFallbackSource, CancellationToken.None);
+            Assert.NotNull(swInfo);
+
+            var tenBitProfile = new EncodingProfile
+            {
+                VideoCodec = "hevc",
+                VideoEncoder = "hevc_vaapi",
+                VideoQualityMode = QualityMode.Crf,
+                Crf = 24,
+                AudioCodec = "copy",
+                Container = "matroska"
+            };
+            var swArgs = FfmpegCommandBuilder.BuildArguments(
+                tenBitProfile, swInfo!, Array.Empty<ResolutionPreset>(), swFallbackSource, swFallbackOutput, new[] { "vaapi" }, "vaapi", vaapiDevice);
+            Assert.Contains("-hwaccel_output_format", swArgs);
+
+            var (swExit, swErr) = await FfmpegExecutor.RunAsync(
+                ffmpeg, swArgs, swInfo!.DurationSeconds, null, CancellationToken.None);
+            Assert.True(swExit == 0, "VAAPI pipeline software-decode fallback failed: " + swErr);
+
+            var swOutInfo = await prober.ProbeAsync(swFallbackOutput, CancellationToken.None);
+            Assert.NotNull(swOutInfo);
+            Assert.Equal("hevc", swOutInfo!.VideoCodec);
+            Assert.Equal(10, swOutInfo.BitDepth);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(work, recursive: true);
+            }
+            catch (IOException)
+            {
+                // best effort
+            }
+        }
+    }
+
     /// <summary>
     /// The audio/container negotiation, against the real muxer that made it necessary. An mkv source's
     /// TrueHD track has no mp4 sample-entry tag, so the naive "copy audio into mp4" this plugin used to
