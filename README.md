@@ -24,7 +24,7 @@ In Jellyfin: **Dashboard → Plugins → Repositories → +**, add this URL, the
 https://raw.githubusercontent.com/Andrei-Home/jellyfin-plugin-pre-transcode-vaapi/main/manifest.json
 ```
 
-The repository offers **1.0.0.3** for Jellyfin 12.x and retains **0.10.2.0** for Jellyfin 10.11.
+The repository offers **1.0.0.4** for Jellyfin 12.x and retains **0.10.2.0** for Jellyfin 10.11.
 
 > **Read this first.** Test on a copy of your media, and start with the default **Separate
 > directory** output policy, which never touches your originals. The **Replace in place** policy
@@ -57,13 +57,16 @@ to live-transcode that file again.
   is decoded there instead of on the CPU — worth a lot on 4K HEVC, where decoding is a large share of the
   work, and useful even when you encode in software. The dropdown lists what your ffmpeg reports
   (`-hwaccels`). Off by default: the list says what the binary was *built* with, not that this machine has
-  the device. Frames are copied back to system memory after decoding, so this composes with resolution
-  caps and tone-mapping rather than excluding them.
-- **VAAPI hardware acceleration support.** When using VAAPI encoders (such as `hevc_vaapi` or `h264_vaapi`),
-  the plugin automatically attaches `-vaapi_device` (configured in General settings, defaulting to
-  `/dev/dri/renderD128`) and inserts the required hardware upload filter pipeline (`format=nv12,hwupload` or
-  `format=p010le,hwupload` to preserve 10-bit depth), letting VAAPI encodes work out of the box without
-  manual filter flags.
+  the device. For non-VAAPI setups (or whenever software filters such as HDR tone-mapping are needed),
+  decoded frames are copied back to system memory so resolution caps and tone-mapping compose cleanly.
+- **VAAPI hardware acceleration support (including zero-copy GPU transcoding).** When using VAAPI encoders
+  (such as `hevc_vaapi` or `h264_vaapi`), the plugin automatically attaches `-vaapi_device` (configured in
+  General settings, defaulting to `/dev/dri/renderD128`) and configures the VAAPI filter pipeline (`nv12`
+  or `p010le` to preserve 10-bit depth) out of the box. When **Hardware decoding** is also set to `vaapi`,
+  decoded surfaces stay in GPU memory (`-hwaccel_output_format vaapi` with `scale_vaapi` passthrough or GPU
+  scaling) to avoid the GPU-to-RAM-to-GPU round-trip — automatically uploading from CPU if a stream falls
+  back to software decode, and dropping back to system-memory frames only when software filters (HDR
+  tone-mapping, custom `-vf`), rotation, container cropping, or odd source dimensions require them.
 - **A rules engine** that decides *when* a file should be queued: combinable conditions
   (video codec, resolution, bitrate, HDR/Dolby Vision, audio codec/channels, container, …) with
   AND/OR inside a rule and OR across rules.
@@ -144,13 +147,13 @@ also lets Jellyfin show the plugin's details and offer updates.
 
 Download and extract the package for your Jellyfin version:
 
-- [Jellyfin 12.x — pre-transcode-1.0.0.3.zip](https://github.com/Andrei-Home/jellyfin-plugin-pre-transcode-vaapi/releases/download/v1.0.0.3/pre-transcode-1.0.0.3.zip)
+- [Jellyfin 12.x — pre-transcode-1.0.0.4.zip](https://github.com/Andrei-Home/jellyfin-plugin-pre-transcode-vaapi/releases/download/v1.0.0.4/pre-transcode-1.0.0.4.zip)
 - [Jellyfin 10.11 — pre-transcode-0.10.2.0.zip](https://github.com/mugurc/jellyfin-plugin-pre-transcode/releases/download/v0.10.2.0/pre-transcode-0.10.2.0.zip)
 
 Extract the DLL and `meta.json` into a version-named subfolder of Jellyfin's **plugins** directory,
 using the version that matches the package:
 
-- **Windows 12.x**: `C:\ProgramData\Jellyfin\Server\plugins\Pre-Transcode_1.0.0.3\`
+- **Windows 12.x**: `C:\ProgramData\Jellyfin\Server\plugins\Pre-Transcode_1.0.0.4\`
 - **Windows 10.11**: `C:\ProgramData\Jellyfin\Server\plugins\Pre-Transcode_0.10.2.0\`
 - **linuxserver.io Docker**: `/config/data/plugins/Pre-Transcode_<version>/` inside the container.
 
@@ -158,7 +161,7 @@ For Docker, download the Jellyfin 12 package and run this from the directory con
 
   ```bash
   CID=jellyfin       # your container name (docker ps)
-  VER=1.0.0.3
+  VER=1.0.0.4
   mkdir -p "Pre-Transcode_$VER"
   unzip "pre-transcode-$VER.zip" -d "Pre-Transcode_$VER"
   docker exec "$CID" mkdir -p "/config/data/plugins/Pre-Transcode_$VER"
@@ -401,13 +404,13 @@ To produce an installable, checksummed ZIP package, run:
 On Windows (PowerShell):
 
 ```powershell
-./build-plugin.ps1 -Version 1.0.0.3
+./build-plugin.ps1 -Version 1.0.0.4
 ```
 
 On Linux or macOS:
 
 ```bash
-./build-release.sh 1.0.0.3
+./build-release.sh 1.0.0.4
 ```
 
 Both produce the package under `artifacts/`, create the matching `meta.json`, print the MD5 checksum,
